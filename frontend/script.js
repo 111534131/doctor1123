@@ -149,7 +149,8 @@ document.addEventListener('DOMContentLoaded', () => {
         selectedDoctorId: null,
     };
 
-    const API_BASE_URL = '/ukn111534131/Backend/api';
+    // NOTE: On your hosting, the site is under /ukn111534131, so keep this prefix
+    const API_BASE_URL = '/ukn111534131/api';
     const GOOGLE_CLIENT_ID = '1180508929-1oneb26vknepibg9v0o45ofjtc7tgkcs.apps.googleusercontent.com';
 
     // --- DOM ELEMENTS ---
@@ -240,9 +241,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 const response = await fetchWithAuth(`${API_BASE_URL}/get_doctor_by_user.php?id=${state.user.id}`);
                 if (response.ok) {
                     const doctor = await response.json();
-                    state.user.doctorId = doctor.id;
+                    state.user.doctorId = doctor?.id ?? null;
+                    state.user.doctorProfile = doctor || null;
                 } else {
-                    console.error('Failed to fetch doctor info for user');
+                    state.user.doctorId = null;
+                    console.error('Failed to fetch doctor info for user', await response.text());
                 }
             } catch (error) {
                 console.error('Error fetching doctor info:', error);
@@ -253,12 +256,13 @@ document.addEventListener('DOMContentLoaded', () => {
     async function fetchPatientInfo() {
         if (state.user && state.user.role === 'User') {
             try {
-                const response = await fetchWithAuth(`${API_BASE_URL}/patients/user/${state.user.id}`);
+                const response = await fetchWithAuth(`${API_BASE_URL}/patients/user/index.php?id=${state.user.id}`);
                 if (response.ok) {
                     const patient = await response.json();
-                    state.user.patientId = patient.id;
+                    state.user.patientId = patient?.id ?? null;
                 } else {
-                    console.error('Failed to fetch patient info for user');
+                    state.user.patientId = null;
+                    console.error('Failed to fetch patient info for user', await response.text());
                 }
             } catch (error) {
                 console.error('Error fetching patient info:', error);
@@ -1066,7 +1070,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const timeSlotsList = document.getElementById('time-slots-list');
         timeSlotsList.innerHTML = '<div class="list-group-item">Loading...</div>';
         try {
-            const response = await fetchWithAuth(`${API_BASE_URL}/doctors/${doctorId}/availability?date=${date}`);
+            const response = await fetchWithAuth(`${API_BASE_URL}/availability.php?doctorId=${doctorId}&date=${date}`);
             if (!response.ok) throw new Error('Failed to fetch time slots');
             const timeSlots = await response.json();
             timeSlotsList.innerHTML = '';
@@ -1087,7 +1091,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function renderMySchedulePage() {
+    async function renderMySchedulePage() {
         const calendarGrid = document.getElementById('my-schedule-calendar-grid');
         const monthYearDisplay = document.getElementById('my-schedule-month-year');
         const prevMonthBtn = document.getElementById('my-schedule-prev-month');
@@ -1096,27 +1100,61 @@ document.addEventListener('DOMContentLoaded', () => {
         const detailsContent = document.getElementById('my-schedule-details-content');
         const cancellationHoursInput = document.getElementById('cancellation-hours-input');
 
+        if (state.user?.role === 'Doctor' && !state.user.doctorId) {
+            await fetchDoctorInfo();
+        }
+
         // Fetch and display current settings
-        fetchWithAuth(`${API_BASE_URL}/doctor_settings.php`)
-            .then(response => response.json())
-            .then(settings => {
-                cancellationHoursInput.value = settings.cancellationPolicyHours;
-            })
-            .catch(error => console.error('Error fetching doctor settings:', error));
+        if (cancellationHoursInput) {
+            fetchWithAuth(`${API_BASE_URL}/doctor_settings.php`)
+                .then(async response => {
+                    const payload = await response.json().catch(() => null);
+                    if (!response.ok) {
+                        throw new Error(payload?.message || '無法載入醫師設定');
+                    }
+                    return payload;
+                })
+                .then(settings => {
+                    cancellationHoursInput.value = settings?.cancellationPolicyHours ?? '';
+                })
+                .catch(error => {
+                    cancellationHoursInput.value = '';
+                    console.error('Error fetching doctor settings:', error);
+                });
+        }
+
+        const renderMyScheduleDetails = (date) => {
+            const selectedDateDisplay = document.getElementById('my-schedule-selected-date-display');
+            if (selectedDateDisplay) {
+                selectedDateDisplay.textContent = date || '';
+            }
+            if (date && state.user && state.user.doctorId) {
+                renderDoctorAvailability(state.user.doctorId, date);
+            } else {
+                document.getElementById('my-schedule-details-content').innerHTML = '<p class="text-muted">請從左側選擇一個日期以查看詳細的預約情況。</p>';
+            }
+        };
 
         const renderCalendar = async () => {
-            if (!state.user || !state.user.doctorId) return;
-            const response = await fetchWithAuth(`${API_BASE_URL}/doctors/${state.user.doctorId}/availability`);
+            calendarGrid.innerHTML = '';
+            if (!state.user || !state.user.doctorId) {
+                selectedDateDisplay.textContent = '';
+                detailsContent.innerHTML = '<p class="text-muted">尚未找到對應的醫師資料，請聯絡管理員建立檔案。</p>';
+                calendarGrid.innerHTML = '<div class="col-12 text-muted py-4">無法載入排班日曆。</div>';
+                return;
+            }
+            const response = await fetchWithAuth(`${API_BASE_URL}/availability.php?doctorId=${state.user.doctorId}`);
             const allAvailabilities = await response.json();
             const scheduleMap = new Map();
             if (Array.isArray(allAvailabilities)) {
                 allAvailabilities.forEach(avail => {
-                    const dateStr = avail.startTime.substring(0, 10);
-                    if (!scheduleMap.has(dateStr)) scheduleMap.set(dateStr, []);
-                    scheduleMap.get(dateStr).push(`${avail.startTime.substring(11, 16)}-${avail.endTime.substring(11, 16)}`);
+                    if (avail && avail.StartTime && avail.EndTime) { // Corrected casing
+                        const dateStr = avail.StartTime.substring(0, 10); // Corrected casing
+                        if (!scheduleMap.has(dateStr)) scheduleMap.set(dateStr, []);
+                        scheduleMap.get(dateStr).push(`${avail.StartTime.substring(11, 16)}-${avail.EndTime.substring(11, 16)}`); // Corrected casing
+                    }
                 });
             }
-            calendarGrid.innerHTML = '';
             const date = state.myScheduleCalendarDate;
             const year = date.getFullYear();
             const month = date.getMonth();
@@ -1136,14 +1174,21 @@ document.addEventListener('DOMContentLoaded', () => {
                     dayEl.classList.add('has-schedule');
                     dayEl.innerHTML += `<div class="schedule-info">${scheduleMap.get(fullDate).join('<br>')}</div>`;
                 }
-                dayEl.addEventListener('click', (e) => {
-                    const selectedDate = e.currentTarget.dataset.date;
-                    selectedDateDisplay.textContent = selectedDate;
-                    calendarGrid.querySelectorAll('.day').forEach(d => d.classList.remove('selected'));
-                    e.currentTarget.classList.add('selected');
-                    renderDoctorAvailability(state.user.doctorId, selectedDate);
+                dayEl.addEventListener('click', () => {
+                    state.myScheduleSelectedDate = fullDate;
+                    document.querySelectorAll('.day.selected').forEach(d => d.classList.remove('selected'));
+                    dayEl.classList.add('selected');
+                    renderMyScheduleDetails(fullDate);
                 });
                 calendarGrid.appendChild(dayEl);
+            }
+
+            if (state.myScheduleSelectedDate) {
+                const selectedDay = calendarGrid.querySelector(`[data-date="${state.myScheduleSelectedDate}"]`);
+                if (selectedDay) selectedDay.classList.add('selected');
+                renderMyScheduleDetails(state.myScheduleSelectedDate, scheduleMap.get(state.myScheduleSelectedDate) || []);
+            } else {
+                renderMyScheduleDetails(null, []);
             }
         };
         prevMonthBtn.onclick = () => { state.myScheduleCalendarDate.setMonth(state.myScheduleCalendarDate.getMonth() - 1); renderCalendar(); };
@@ -1204,25 +1249,28 @@ document.addEventListener('DOMContentLoaded', () => {
                 const endTime = new Date(slot.endTime);
                 
                 // Iterate through the availability slot in 30-minute increments
-                let currentTime = startTime;
+                let currentTime = new Date(startTime.getTime());
                 while (currentTime < endTime) {
-                    const timeString = currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    const slotStart = new Date(currentTime.getTime());
+                    const slotEnd = new Date(currentTime.getTime());
+                    slotEnd.addMinutes(30);
+                    const timeString = slotStart.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                     const patientName = appointmentMap.get(timeString);
 
                     if (patientName) {
                         // This slot is booked
                         content += `<li class="list-group-item list-group-item-action list-group-item-primary d-flex justify-content-between align-items-center">
-                                        <span>${timeString} - ${currentTime.addMinutes(30).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                        <span>${timeString} - ${slotEnd.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                                         <span class="fw-bold">${patientName}</span>
                                     </li>`;
                     } else {
                         // This slot is available
                          content += `<li class="list-group-item d-flex justify-content-between align-items-center">
-                                        <span>${timeString} - ${currentTime.addMinutes(30).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                        <span>${timeString} - ${slotEnd.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                                         <span class="text-success">可預約</span>
                                      </li>`;
                     }
-                    currentTime = currentTime.addMinutes(30);
+                    currentTime = slotEnd;
                 }
             });
              content += '</ul>';
@@ -1234,7 +1282,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     document.getElementById('add-time-range-btn')?.addEventListener('click', async () => {
-        const selectedDate = document.getElementById('my-schedule-selected-date-display').textContent;
+        const selectedDate = state.myScheduleSelectedDate;
         if (!selectedDate) { alert('請先選擇日期。'); return; }
         const startTime = document.getElementById('new-start-time-input').value;
         const endTime = document.getElementById('new-end-time-input').value;
@@ -1301,6 +1349,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (token) {
             saveToken(token);
             await fetchDoctorInfo();
+            await fetchPatientInfo();
         }
         changeLanguage(languageSelect.value);
         initializeGoogleSignIn();

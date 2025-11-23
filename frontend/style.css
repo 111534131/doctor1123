@@ -68,7 +68,7 @@ h1, h2, h3, h4, h5, h6 {
     justify-content: center;
     position: relative;
     overflow: hidden;
-    background-image: url('images/徒手治療.png');
+    background-image: url('assets/images/manual_therapy.png');
     background-size: cover;
     background-position: center;
     text-align: center;

@@ -7,8 +7,8 @@ header("Content-Type: application/json; charset=UTF-8");
 header("Access-Control-Allow-Methods: PUT");
 header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With");
 
-require_once '../../config/database.php';
-require_once '../jwt_helper.php';
+require_once '../Backend/config/database.php';
+require_once 'jwt_helper.php';
 
 function send_json_response($code, $data) {
     http_response_code($code);
@@ -35,11 +35,15 @@ try {
     
     $jwt_key = "a_super_secret_key_that_is_long_enough_to_be_secure_1234567890";
     $user_payload = validate_jwt($token, $jwt_key);
+    $auth_user_id = get_jwt_user_id($user_payload);
+    if ($auth_user_id === null) {
+        send_json_response(401, ['message' => 'Access denied. Invalid token payload.']);
+    }
 
     if ($user_payload->role !== 'Admin') {
         send_json_response(403, ['message' => 'Forbidden. You do not have permission to perform this action.']);
     }
-    if ($user_payload->id == $user_id) {
+    if ($auth_user_id == $user_id) {
         send_json_response(403, ['message' => 'Admins cannot change their own role.']);
     }
 } catch (Exception $e) {

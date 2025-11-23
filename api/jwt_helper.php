@@ -71,4 +71,23 @@ function validate_jwt($jwt, $key) {
 
     return $payload;
 }
+
+function get_jwt_user_id($payload) {
+    if (is_object($payload)) {
+        if (isset($payload->id) && is_numeric($payload->id)) {
+            return intval($payload->id);
+        }
+        if (isset($payload->sub) && is_numeric($payload->sub)) {
+            return intval($payload->sub);
+        }
+    } elseif (is_array($payload)) {
+        if (isset($payload['id']) && is_numeric($payload['id'])) {
+            return intval($payload['id']);
+        }
+        if (isset($payload['sub']) && is_numeric($payload['sub'])) {
+            return intval($payload['sub']);
+        }
+    }
+    return null;
+}
 ?>

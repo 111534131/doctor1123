@@ -7,8 +7,8 @@ header("Content-Type: application/json; charset=UTF-8");
 header("Access-Control-Allow-Methods: GET");
 header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With");
 
-require_once '../../../config/database.php';
-require_once '../../jwt_helper.php';
+require_once '../Backend/config/database.php';
+require_once 'jwt_helper.php';
 
 function send_json_response($code, $data) {
     http_response_code($code);
@@ -34,7 +34,10 @@ try {
     $jwt_key = "a_super_secret_key_that_is_long_enough_to_be_secure_1234567890";
     $decoded_payload = validate_jwt($token, $jwt_key);
     
-    $user_id = $decoded_payload->id;
+    $user_id = get_jwt_user_id($decoded_payload);
+    if ($user_id === null) {
+        send_json_response(401, ['message' => 'Access denied. Invalid token payload.']);
+    }
 
 } catch (Exception $e) {
     send_json_response(401, ['message' => 'Access denied. ' . $e->getMessage()]);

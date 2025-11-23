@@ -12,7 +12,7 @@ $database = new Database();
 $db = $database->getConnection();
 
 // SQL query to get all acupuncture points
-$query = "SELECT Id, Name, BodyPart, `Function`, Harm, CoordX, CoordY FROM acupuncturepoints ORDER BY Name";
+$query = "SELECT Id, Name, BodyPart, `Function`, Harm, CoordX, CoordY FROM AcupuncturePoints ORDER BY Name";
 
 // Prepare and execute the query
 $stmt = $db->prepare($query);

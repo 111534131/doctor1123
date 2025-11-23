@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'OPTIONS') {
 
 header('Content-Type: application/json; charset=utf-8');
 
-require_once '../config/database.php';
+require_once '../Backend/config/database.php';
 require_once 'jwt_helper.php'; // Include our JWT helper functions
 
 // --- Google Client ID from appsettings.json ---

@@ -1,8 +1,12 @@
 <?php
+ini_set('display_errors', 1);
+ini_set('display_startup_errors', 1);
+error_reporting(E_ALL);
+
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
 
-include_once 'config/database.php';
+include_once '../Backend/config/database.php';
 
 // --- Database Connection Logic ---
 $database = new Database();
@@ -17,7 +21,7 @@ try {
 }
 
 // --- Get Doctors Logic ---
-$query = "SELECT Id, Name, Specialty, ContactInfo, UserId, CancellationPolicyHours FROM doctors";
+$query = "SELECT Id, Name, Specialty, ContactInfo, UserId, CancellationPolicyHours FROM Doctors";
 $stmt = $conn->prepare($query);
 
 if ($stmt === false) {

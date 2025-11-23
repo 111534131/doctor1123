@@ -7,8 +7,8 @@ header("Content-Type: application/json; charset=UTF-8");
 header("Access-Control-Allow-Methods: POST, DELETE, GET");
 header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With");
 
-require_once '../../config/database.php';
-require_once '../jwt_helper.php';
+require_once '../Backend/config/database.php';
+require_once 'jwt_helper.php';
 
 function send_json_response($code, $data) {
     http_response_code($code);
@@ -27,6 +27,10 @@ try {
     if (!$token) send_json_response(401, ['message' => 'Access denied. Token format is invalid.']);
     $jwt_key = "a_super_secret_key_that_is_long_enough_to_be_secure_1234567890";
     $user_payload = validate_jwt($token, $jwt_key);
+    $auth_user_id = get_jwt_user_id($user_payload);
+    if ($auth_user_id === null) {
+        send_json_response(401, ['message' => 'Access denied. Invalid token payload.']);
+    }
     if (!in_array($user_payload->role, ['Admin', 'Doctor'])) {
         send_json_response(403, ['message' => 'Forbidden. You do not have permission to perform this action.']);
     }
@@ -34,10 +38,24 @@ try {
     send_json_response(401, ['message' => 'Access denied. ' . $e->getMessage()]);
 }
 
+// --- Extract doctor ID from URL path or query parameter ---
+// Support both RESTful style (/doctors/{id}/availability) and query parameter style (?doctorId={id})
+$doctor_id = $_GET['doctorId'] ?? null;
+
+// If not in query parameter, try to extract from URL path
+if (!$doctor_id) {
+    $request_uri = $_SERVER['REQUEST_URI'] ?? '';
+    $path = parse_url($request_uri, PHP_URL_PATH);
+    
+    // Try to match /doctors/{id}/availability pattern
+    if (preg_match('#/doctors/(\d+)/availability#', $path, $matches)) {
+        $doctor_id = $matches[1];
+    }
+}
+
 // --- Routing based on method and GET parameters ---
 switch ($request_method) {
     case 'POST':
-        $doctor_id = $_GET['doctorId'] ?? null;
         if (!is_numeric($doctor_id)) {
             send_json_response(400, ['message' => 'Invalid or missing doctorId for POST request.']);
         }
@@ -51,7 +69,6 @@ switch ($request_method) {
         handle_delete_request($user_payload, (int)$availability_id);
         break;
     case 'GET':
-        $doctor_id = $_GET['doctorId'] ?? null; // For GET /doctors/{id}/availability
         if ($doctor_id) {
             if (!is_numeric($doctor_id)) {
                 send_json_response(400, ['message' => 'Invalid doctorId for GET request.']);
@@ -108,8 +125,12 @@ function handle_post_request($user_payload, $doctor_id) {
         $db = (new Database())->getConnection();
         // Authorization
         if ($user_payload->role === 'Doctor') {
+            $user_id = get_jwt_user_id($user_payload);
+            if ($user_id === null) {
+                send_json_response(401, ['message' => 'Access denied. Invalid token payload.']);
+            }
             $doc_stmt = $db->prepare("SELECT Id FROM Doctors WHERE UserId = ?");
-            $doc_stmt->bind_param("i", $user_payload->id);
+            $doc_stmt->bind_param("i", $user_id);
             $doc_stmt->execute();
             $doctor = $doc_stmt->get_result()->fetch_assoc();
             $doc_stmt->close();
@@ -139,6 +160,10 @@ function handle_delete_request($user_payload, $availability_id) {
         
         // Authorization
         if ($user_payload->role === 'Doctor') {
+            $user_id = get_jwt_user_id($user_payload);
+            if ($user_id === null) {
+                send_json_response(401, ['message' => 'Access denied. Invalid token payload.']);
+            }
             $avail_stmt = $db->prepare("SELECT DoctorId FROM DoctorAvailabilities WHERE Id = ?");
             $avail_stmt->bind_param("i", $availability_id);
             $avail_stmt->execute();
@@ -147,7 +172,7 @@ function handle_delete_request($user_payload, $availability_id) {
             if (!$availability) send_json_response(404, ['message' => 'Availability not found.']);
 
             $doc_stmt = $db->prepare("SELECT Id FROM Doctors WHERE UserId = ?");
-            $doc_stmt->bind_param("i", $user_payload->id);
+            $doc_stmt->bind_param("i", $user_id);
             $doc_stmt->execute();
             $doctor = $doc_stmt->get_result()->fetch_assoc();
             $doc_stmt->close();

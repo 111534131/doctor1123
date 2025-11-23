@@ -1,0 +1,12 @@
+# Enable URL rewriting
+RewriteEngine On
+RewriteBase /Backend/api/
+
+# Pass on the Authorization header for JWT
+RewriteCond %{HTTP:Authorization} ^(.+)$
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Route /doctors/{id}/availability to doctors.php router
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^doctors/([0-9]+)/availability$ doctors.php?id=$1 [L,QSA]

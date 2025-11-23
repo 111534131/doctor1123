@@ -7,8 +7,8 @@ header("Content-Type: application/json; charset=UTF-8");
 header("Access-Control-Allow-Methods: GET, POST, PUT");
 header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With");
 
-require_once '../../config/database.php';
-require_once '../jwt_helper.php';
+require_once '../Backend/config/database.php';
+require_once 'jwt_helper.php';
 
 function send_json_response($code, $data) {
     http_response_code($code);
@@ -33,6 +33,10 @@ try {
     if (!$token) send_json_response(401, ['message' => 'Access denied. Token format is invalid.']);
     $jwt_key = "a_super_secret_key_that_is_long_enough_to_be_secure_1234567890";
     $user_payload = validate_jwt($token, $jwt_key);
+    $auth_user_id = get_jwt_user_id($user_payload);
+    if ($auth_user_id === null) {
+        send_json_response(401, ['message' => 'Access denied. Invalid token payload.']);
+    }
     if (!in_array($user_payload->role, ['Admin', 'Doctor'])) {
         send_json_response(403, ['message' => 'Forbidden. You do not have permission to access this resource.']);
     }
@@ -58,6 +62,10 @@ switch ($request_method) {
 
 function handle_get_request($user_payload) {
     try {
+        $user_id = get_jwt_user_id($user_payload);
+        if ($user_id === null) {
+            send_json_response(401, ['message' => 'Access denied. Invalid token payload.']);
+        }
         $db = (new Database())->getConnection();
         // For doctors, only fetch records they have created. Admins can see all.
         $query = "
@@ -68,7 +76,7 @@ function handle_get_request($user_payload) {
         ";
         if ($user_payload->role === 'Doctor') {
             $doctor_id_stmt = $db->prepare("SELECT Id FROM Doctors WHERE UserId = ?");
-            $doctor_id_stmt->bind_param("i", $user_payload->id);
+            $doctor_id_stmt->bind_param("i", $user_id);
             $doctor_id_stmt->execute();
             $doctor = $doctor_id_stmt->get_result()->fetch_assoc();
             $doctor_id_stmt->close();
@@ -118,11 +126,15 @@ function handle_post_request($user_payload) {
     }
 
     try {
+        $user_id = get_jwt_user_id($user_payload);
+        if ($user_id === null) {
+            send_json_response(401, ['message' => 'Access denied. Invalid token payload.']);
+        }
         $db = (new Database())->getConnection();
         // Authorization: Doctor can only create records for themselves.
         if ($user_payload->role === 'Doctor') {
              $doctor_id_stmt = $db->prepare("SELECT Id FROM Doctors WHERE UserId = ?");
-             $doctor_id_stmt->bind_param("i", $user_payload->id);
+             $doctor_id_stmt->bind_param("i", $user_id);
              $doctor_id_stmt->execute();
              $doctor = $doctor_id_stmt->get_result()->fetch_assoc();
              $doctor_id_stmt->close();
@@ -153,6 +165,10 @@ function handle_put_request($user_payload, $record_id) {
     }
 
     try {
+        $user_id = get_jwt_user_id($user_payload);
+        if ($user_id === null) {
+            send_json_response(401, ['message' => 'Access denied. Invalid token payload.']);
+        }
         $db = (new Database())->getConnection();
         // Authorization: Doctor can only update records they created.
         if ($user_payload->role === 'Doctor') {
@@ -164,7 +180,7 @@ function handle_put_request($user_payload, $record_id) {
              if (!$record) send_json_response(404, ['message' => 'Record not found.']);
 
              $doctor_id_stmt = $db->prepare("SELECT Id FROM Doctors WHERE UserId = ?");
-             $doctor_id_stmt->bind_param("i", $user_payload->id);
+             $doctor_id_stmt->bind_param("i", $user_id);
              $doctor_id_stmt->execute();
              $doctor = $doctor_id_stmt->get_result()->fetch_assoc();
              $doctor_id_stmt->close();

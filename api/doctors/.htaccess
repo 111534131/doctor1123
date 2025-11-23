@@ -1,0 +1,7 @@
+RewriteEngine On
+RewriteBase /ukn111534131/Backend/api/doctors/
+
+# Route /doctors/{id}/availability to index.php router
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^([0-9]+)/availability$ index.php?doctorId=$1 [L,QSA]

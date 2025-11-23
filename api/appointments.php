@@ -7,8 +7,8 @@ header("Content-Type: application/json; charset=UTF-8");
 header("Access-Control-Allow-Methods: POST, GET, DELETE");
 header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With");
 
-require_once '../../config/database.php';
-require_once '../jwt_helper.php';
+require_once '../Backend/config/database.php';
+require_once 'jwt_helper.php';
 
 function send_json_response($code, $data) {
     http_response_code($code);
@@ -49,6 +49,10 @@ function handle_delete_request() {
         
         $jwt_key = "a_super_secret_key_that_is_long_enough_to_be_secure_1234567890";
         $user_payload = validate_jwt($token, $jwt_key);
+        $auth_user_id = get_jwt_user_id($user_payload);
+        if ($auth_user_id === null) {
+            send_json_response(401, ['message' => 'Access denied. Invalid token payload.']);
+        }
     } catch (Exception $e) {
         send_json_response(401, ['message' => 'Access denied. ' . $e->getMessage()]);
     }
@@ -78,7 +82,7 @@ function handle_delete_request() {
             $is_authorized = true;
         } elseif ($user_payload->role === 'User') {
             $patient_stmt = $db->prepare("SELECT Id FROM Patients WHERE UserId = ?");
-            $patient_stmt->bind_param("i", $user_payload->id);
+            $patient_stmt->bind_param("i", $auth_user_id);
             $patient_stmt->execute();
             $patient = $patient_stmt->get_result()->fetch_assoc();
             $patient_stmt->close();
@@ -137,6 +141,10 @@ function handle_post_request() {
         
         $jwt_key = "a_super_secret_key_that_is_long_enough_to_be_secure_1234567890";
         $user_payload = validate_jwt($token, $jwt_key);
+        $auth_user_id = get_jwt_user_id($user_payload);
+        if ($auth_user_id === null) {
+            send_json_response(401, ['message' => 'Access denied. Invalid token payload.']);
+        }
     } catch (Exception $e) {
         send_json_response(401, ['message' => 'Access denied. ' . $e->getMessage()]);
     }
@@ -152,7 +160,7 @@ function handle_post_request() {
         try {
             $db_temp = (new Database())->getConnection();
             $stmt_patient = $db_temp->prepare("SELECT Id FROM Patients WHERE UserId = ?");
-            $stmt_patient->bind_param("i", $user_payload->id);
+            $stmt_patient->bind_param("i", $auth_user_id);
             $stmt_patient->execute();
             $patient_result = $stmt_patient->get_result()->fetch_assoc();
             $stmt_patient->close();

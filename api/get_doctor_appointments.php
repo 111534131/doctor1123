@@ -7,8 +7,8 @@ header("Content-Type: application/json; charset=UTF-8");
 header("Access-Control-Allow-Methods: GET");
 header("Access-Control-Allow-Headers: Content-Type, Access-Control-Allow-Headers, Authorization, X-Requested-With");
 
-require_once '../../../config/database.php';
-require_once '../../jwt_helper.php';
+require_once '../Backend/config/database.php';
+require_once 'jwt_helper.php';
 
 function send_json_response($code, $data) {
     http_response_code($code);
@@ -25,6 +25,10 @@ try {
     if (!$token) send_json_response(401, ['message' => 'Access denied. Token format is invalid.']);
     $jwt_key = "a_super_secret_key_that_is_long_enough_to_be_secure_1234567890";
     $user_payload = validate_jwt($token, $jwt_key);
+    $auth_user_id = get_jwt_user_id($user_payload);
+    if ($auth_user_id === null) {
+        send_json_response(401, ['message' => 'Access denied. Invalid token payload.']);
+    }
     if ($user_payload->role !== 'Doctor') {
         send_json_response(403, ['message' => 'Forbidden. This resource is only available to doctors.']);
     }
@@ -45,7 +49,7 @@ try {
     // Get Doctor ID from User ID
     $doctor_id = null;
     $stmt_doc = $db->prepare("SELECT Id FROM Doctors WHERE UserId = ?");
-    $stmt_doc->bind_param("i", $user_payload->id);
+    $stmt_doc->bind_param("i", $auth_user_id);
     $stmt_doc->execute();
     $doctor = $stmt_doc->get_result()->fetch_assoc();
     $stmt_doc->close();
